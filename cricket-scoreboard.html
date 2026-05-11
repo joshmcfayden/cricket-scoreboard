@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>KH Comets — Live Scoreboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --green:   #00c97a;
+      --green-d: #007a4a;
+      --green-l: #e6fff3;
+      --ink:     #0a0f0d;
+      --ink-m:   #3a4a40;
+      --ink-l:   #7a8a80;
+      --bg:      #f2f5f0;
+      --card:    #ffffff;
+      --border:  rgba(0,0,0,0.08);
+      --active-border: var(--green);
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── noise texture overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── header ── */
+    header {
+      position: relative;
+      z-index: 1;
+      background: var(--ink);
+      color: #fff;
+      padding: 0 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      border-bottom: 3px solid var(--green);
+    }
+
+    .logo {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .logo-name {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 26px;
+      letter-spacing: 0.06em;
+      color: #fff;
+    }
+
+    .logo-tag {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--green);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: rgba(0,201,122,0.12);
+      padding: 3px 8px;
+      border-radius: 3px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .match-badge {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--ink-l);
+      letter-spacing: 0.08em;
+    }
+
+    #match-date {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--ink-l);
+    }
+
+    /* ── main ── */
+    main {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      padding: 2.5rem 2rem;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* ── innings grid ── */
+    .innings-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 580px) {
+      .innings-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      transition: border-color 0.3s, box-shadow 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card.active {
+      border-color: var(--green);
+      box-shadow: 0 0 0 1px var(--green), 0 8px 32px rgba(0,201,122,0.10);
+    }
+
+    /* animated green bar on active card */
+    .card.active::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--green);
+    }
+
+    .innings-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-l);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .live-pip {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      display: none;
+      animation: blink 1.4s ease-in-out infinite;
+    }
+
+    .card.active .live-pip { display: inline-block; }
+
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+    .team-name {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 32px;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+      margin-bottom: 1rem;
+      line-height: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .score-line {
+      display: flex;
+      align-items: baseline;
+      gap: 2px;
+      margin-bottom: 0.6rem;
+    }
+
+    .score-runs {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 72px;
+      line-height: 1;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    .score-sep {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 48px;
+      color: var(--ink-l);
+      line-height: 1;
+      margin: 0 2px;
+    }
+
+    .score-wkts {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 48px;
+      line-height: 1;
+      color: var(--ink-m);
+    }
+
+    .overs-line {
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      color: var(--ink-l);
+    }
+
+    .overs-val {
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    /* ── footer bar ── */
+    .footer-bar {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .footer-left {
+      font-size: 13px;
+      color: var(--ink-m);
+    }
+
+    .footer-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #last-updated {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--ink-l);
+    }
+
+    .refresh-btn {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--green-d);
+      background: var(--green-l);
+      border: 1px solid rgba(0,122,74,0.2);
+      border-radius: 6px;
+      padding: 5px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s;
+    }
+
+    .refresh-btn:hover { background: #ccffe8; }
+
+    .refresh-btn svg {
+      width: 13px; height: 13px;
+      stroke: var(--green-d);
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* spinning during load */
+    .refresh-btn.loading svg {
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── error ── */
+    #error-msg {
+      display: none;
+      margin-top: 16px;
+      background: #fff3f3;
+      border: 1px solid #f5c2c2;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 13px;
+      color: #c0392b;
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* ── skeleton shimmer ── */
+    .skel {
+      display: inline-block;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #e8ebe6 25%, #d8ddd5 50%, #e8ebe6 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s ease-in-out infinite;
+    }
+
+    @keyframes shimmer { 0%{background-position:200%} 100%{background-position:-200%} }
+
+    /* ── auto-refresh countdown ── */
+    #countdown {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--ink-l);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <span class="logo-name">KH Comets</span>
+      <span class="logo-tag">Live Scoreboard</span>
+    </div>
+    <div class="header-right">
+      <span class="match-badge" id="match-badge">Match —</span>
+      <span id="match-date"></span>
+    </div>
+  </header>
+
+  <main>
+    <div class="innings-grid">
+
+      <div class="card" id="inn1">
+        <div class="innings-label">
+          <span class="live-pip"></span>
+          <span>1st Innings</span>
+        </div>
+        <div class="team-name" id="team1"><span class="skel" style="width:140px;height:30px;">&nbsp;</span></div>
+        <div class="score-line">
+          <span class="score-runs" id="runs1">—</span>
+          <span class="score-sep" id="sep1" style="display:none">/</span>
+          <span class="score-wkts" id="wkts1"></span>
+        </div>
+        <div class="overs-line">Overs: <span class="overs-val" id="overs1">—</span></div>
+      </div>
+
+      <div class="card" id="inn2">
+        <div class="innings-label">
+          <span class="live-pip"></span>
+          <span>2nd Innings</span>
+        </div>
+        <div class="team-name" id="team2"><span class="skel" style="width:140px;height:30px;">&nbsp;</span></div>
+        <div class="score-line">
+          <span class="score-runs" id="runs2">—</span>
+          <span class="score-sep" id="sep2" style="display:none">/</span>
+          <span class="score-wkts" id="wkts2"></span>
+        </div>
+        <div class="overs-line">Overs: <span class="overs-val" id="overs2">—</span></div>
+      </div>
+
+    </div>
+
+    <div class="footer-bar">
+      <span class="footer-left" id="match-info">Loading…</span>
+      <div class="footer-right">
+        <span id="countdown"></span>
+        <span id="last-updated"></span>
+        <button class="refresh-btn" id="refresh-btn" onclick="fetchScore()">
+          <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+
+    <div id="error-msg"></div>
+  </main>
+
+  <script>
+    const SHEET_ID   = '1F7YwXyIDeV6GA8lMV8xc9U9YkFJo14xwBFCCleeE3j8';
+    const SHEET_NAME = 'Scoresheet';
+    const REFRESH_S  = 30;
+
+    let countdownTimer = null;
+    let secondsLeft    = REFRESH_S;
+
+    function csvUrl() {
+      return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEET_NAME)}&t=${Date.now()}`;
+    }
+
+    function parseCSV(text) {
+      return text.split('\n').map(line => {
+        const cols = [];
+        let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const c = line[i];
+          if (c === '"') { inQ = !inQ; }
+          else if (c === ',' && !inQ) { cols.push(cur.trim()); cur = ''; }
+          else { cur += c; }
+        }
+        cols.push(cur.trim());
+        return cols;
+      });
+    }
+
+    function cell(rows, row, col) {
+      const r = rows[row];
+      return r ? (r[col] || '').replace(/^"|"$/g, '').trim() : '';
+    }
+
+    function formatOvers(overs, balls) {
+      const o = parseInt(overs) || 0;
+      const b = parseInt(balls) || 0;
+      return b > 0 ? `${o}.${b}` : `${o}`;
+    }
+
+    function setEl(id, val) { document.getElementById(id).textContent = val; }
+
+    function startCountdown() {
+      clearInterval(countdownTimer);
+      secondsLeft = REFRESH_S;
+      document.getElementById('countdown').textContent = `Auto-refresh in ${secondsLeft}s`;
+      countdownTimer = setInterval(() => {
+        secondsLeft--;
+        if (secondsLeft <= 0) {
+          clearInterval(countdownTimer);
+          fetchScore();
+        } else {
+          document.getElementById('countdown').textContent = `Auto-refresh in ${secondsLeft}s`;
+        }
+      }, 1000);
+    }
+
+    async function fetchScore() {
+      const errEl = document.getElementById('error-msg');
+      const btn   = document.getElementById('refresh-btn');
+      errEl.style.display = 'none';
+      btn.classList.add('loading');
+      clearInterval(countdownTimer);
+      document.getElementById('countdown').textContent = 'Refreshing…';
+
+      try {
+        const res = await fetch(csvUrl());
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const rows = parseCSV(text);
+
+        // Header info
+        const matchNum = cell(rows, 0, 1);
+        const date     = cell(rows, 2, 1);
+        const home     = cell(rows, 3, 1);
+        const away     = cell(rows, 4, 1);
+
+        // 1st innings — row 7=B8 team, row 23=B24/D24/F24 score, row 24=F25 ball
+        const team1  = cell(rows, 7, 1);
+        const runs1  = cell(rows, 23, 1);
+        const wkts1  = cell(rows, 23, 3);
+        const overs1 = cell(rows, 23, 5);
+        const balls1 = cell(rows, 24, 5);
+
+        // 2nd innings — row 7=I8 team, row 23=I24/K24/M24 score, row 24=M25 ball
+        const team2  = cell(rows, 7, 8);
+        const runs2  = cell(rows, 23, 8);
+        const wkts2  = cell(rows, 23, 10);
+        const overs2 = cell(rows, 23, 12);
+        const balls2 = cell(rows, 24, 12);
+
+        // Populate
+        document.getElementById('team1').textContent = team1 || 'Team A';
+        document.getElementById('team2').textContent = team2 || 'Team B';
+
+        setEl('runs1', runs1 || '0');
+        setEl('wkts1', wkts1 || '0');
+        document.getElementById('sep1').style.display = '';
+        setEl('overs1', formatOvers(overs1, balls1));
+
+        setEl('runs2', runs2 || '0');
+        setEl('wkts2', wkts2 || '0');
+        document.getElementById('sep2').style.display = '';
+        setEl('overs2', formatOvers(overs2, balls2));
+
+        // Active innings detection
+        const inn2Live = parseInt(overs2) > 0 || parseInt(balls2) > 0 || parseInt(runs2) > 0;
+        document.getElementById('inn1').className = 'card' + (inn2Live ? '' : ' active');
+        document.getElementById('inn2').className = 'card' + (inn2Live ? ' active' : '');
+
+        // Header info
+        if (matchNum) setEl('match-badge', `Match #${matchNum}`);
+        const dateVal = date && date !== 'DD/MM/20YY' ? date : '';
+        document.getElementById('match-date').textContent = dateVal;
+        const teamsStr = (home && away && home !== away) ? `${home} vs ${away}` : '';
+        setEl('match-info', teamsStr || 'KH Comets');
+
+        // Timestamp
+        const now = new Date();
+        const ts  = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}:${now.getSeconds().toString().padStart(2,'0')}`;
+        setEl('last-updated', `Updated ${ts}`);
+
+      } catch (e) {
+        errEl.textContent = `Could not load data — make sure the sheet is shared as "Anyone with the link can view". (${e.message})`;
+        errEl.style.display = 'block';
+        setEl('last-updated', 'Failed to update');
+      } finally {
+        btn.classList.remove('loading');
+        startCountdown();
+      }
+    }
+
+    fetchScore();
+  </script>
+
+</body>
+</html>
